@@ -74,4 +74,22 @@ async function checkPublicTicket(){const match=location.hash.match(/(?:^#|&)tick
  }catch(e){location.replace('/login.html')}
 })();
 </script><script src="/ticket_visual_qr_upgrade.js" defer></script>
+
+<!-- DG_AUTO_QUEUE_FIX -->
+<script>
+(async function(){
+  try {
+    const response=await fetch('/.netlify/functions/auth',{credentials:'same-origin',cache:'no-store'});
+    const session=await response.json();
+    if(!session.authenticated)return;
+    const load=document.getElementById('loadRequests');
+    if(!load)return;
+    await new Promise(resolve=>setTimeout(resolve,150));
+    load.click();
+    document.querySelectorAll('[data-page="requests"]').forEach(button=>{
+      button.addEventListener('click',()=>setTimeout(()=>load.click(),100));
+    });
+  } catch(error){console.error('Could not automatically load shared requests',error)}
+})();
+</script>
 </body></html>
