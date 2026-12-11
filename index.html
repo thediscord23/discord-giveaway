@@ -24,4 +24,42 @@ function verify(value){const v=value.trim().toLowerCase();const t=state.tickets.
 let drawTimer=null,winner=null;$('#drawBtn').onclick=()=>{const valid=state.tickets.filter(t=>t.valid);if(!valid.length)return toast('No valid tickets available.');let n=0;$('#drawBtn').classList.add('hidden');$('#drawStatus').textContent='Selecting a winner…';drawTimer=setInterval(()=>{$('#drawNumber').textContent=valid[Math.floor(Math.random()*valid.length)].number;if(++n>28){clearInterval(drawTimer);winner=valid[Math.floor(Math.random()*valid.length)];$('#drawNumber').textContent=winner.number;$('#drawStatus').textContent='WINNING TICKET · '+winner.holder;$('#confirmWinner').classList.remove('hidden');state.activity.unshift(`${winner.number} selected as winning ticket`);save()}},90)};$('#confirmWinner').onclick=()=>{nav('verify');$('#verifyInput').value=winner.number;verify(winner.number)};
 function events(){if($('#reqType'))$('#reqType').onchange=e=>$$('.reqGift').forEach(x=>x.classList.toggle('hidden',e.target.value!=='gift'));if($('#submitRequest'))$('#submitRequest').onclick=submitRequest;if($('#loadRequests'))$('#loadRequests').onclick=loadRequests;$$('[data-rfilter]').forEach(b=>b.onclick=()=>{requestFilter=b.dataset.rfilter;$$('[data-rfilter]').forEach(x=>x.classList.toggle('on',x===b));renderRequests()});document.addEventListener('click',e=>{let b=e.target.closest('button,.entrant');if(!b)return;if(b.classList.contains('viewTicket')){const t=state.tickets.find(x=>x.token===b.dataset.token);if(t)showTicket(t)}if(b.classList.contains('toggleTicket')){const t=state.tickets.find(x=>x.token===b.dataset.token);if(t){t.valid=!t.valid;state.activity.unshift(`${t.number} ${t.valid?'restored':'cancelled'}`);save();render()}}if(b.classList.contains('deliver')){const t=state.tickets.find(x=>x.token===b.dataset.token);t.delivered=true;state.activity.unshift(`${t.number} marked delivered`);save();render()}if(b.classList.contains('copyLink')){const url=location.href.split('#')[0]+'#gift='+b.dataset.token;navigator.clipboard?.writeText(url);toast('Gift link copied.')}if(b.classList.contains('approveReq'))approveRequest(b.dataset.req);if(b.classList.contains('denyReq'))denyRequest(b.dataset.req);if(b.classList.contains('entrant'))showProfile(b.dataset.name);if(b.classList.contains('closeModal'))$('#modal').classList.remove('show');if(b.classList.contains('verifyFromModal')){const t=state.tickets.find(x=>x.token===b.dataset.token);$('#modal').classList.remove('show');nav('verify');$('#verifyInput').value=t.number;verify(t.number)}});$$('[data-gfilter]').forEach(b=>b.onclick=()=>{giftFilter=b.dataset.gfilter;$$('[data-gfilter]').forEach(x=>x.classList.toggle('on',x===b));renderGifts()});$('#verifyBtn').onclick=()=>verify($('#verifyInput').value)}events();function render(){renderDashboard();renderRequests();renderTickets();renderGifts();renderEntrants()}render();
 const hash=location.hash.match(/gift=([^&]+)/);if(hash){const t=state.tickets.find(x=>x.token===hash[1]);if(t)showTicket(t)}
+</script><script>
+// Shared-ticket integration: local tickets are not treated as authoritative.
+let sharedTicketsLoaded=false;
+async function refreshSharedTickets(){
+ const key=document.querySelector('#adminKey')?.value.trim();if(!key)return;
+ try{const response=await fetch('/api/tickets',{headers:{'x-admin-key':key}});const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load tickets');
+ state.tickets=data.tickets||[];sharedTicketsLoaded=true;renderDashboard();renderTickets();renderGifts();renderEntrants();toast('Shared tickets refreshed');
+ }catch(e){toast(e.message)}
+}
+async function updateSharedTicket(t,action){
+ const key=document.querySelector('#adminKey')?.value.trim();if(!key){toast('Enter admin key under Ticket Requests first');return}
+ const response=await fetch('/api/tickets',{method:'PATCH',headers:{'content-type':'application/json','x-admin-key':key},body:JSON.stringify({number:t.number,action})});
+ const data=await response.json();if(!response.ok){toast(data.error||'Update failed');return}await refreshSharedTickets();
+}
+// Load ticket records after loading requests, and after approving a request.
+const oldLoadRequests=loadRequests;
+loadRequests=async function(){await oldLoadRequests();await refreshSharedTickets()};
+const oldReviewRequest=reviewRequest;
+reviewRequest=async function(number,action){await oldReviewRequest(number,action);await refreshSharedTickets()};
+// Ticket actions in shared mode are sent to server, not localStorage.
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.classList.contains('toggleTicket')&&sharedTicketsLoaded){e.stopImmediatePropagation();const t=state.tickets.find(x=>x.token===b.dataset.token);if(t)await updateSharedTicket(t,t.valid?'cancel':'restore')}
+ if(b.classList.contains('deliver')&&sharedTicketsLoaded){e.stopImmediatePropagation();const t=state.tickets.find(x=>x.token===b.dataset.token);if(t)await updateSharedTicket(t,'deliver')}
+},true);
+// Server-side cryptographic winner selection from eligible shared tickets.
+document.querySelector('#drawBtn').onclick=async()=>{
+ const key=document.querySelector('#adminKey')?.value.trim();if(!key)return toast('Enter admin key under Ticket Requests first');
+ const res=await fetch('/api/tickets',{method:'POST',headers:{'content-type':'application/json','x-admin-key':key},body:JSON.stringify({action:'draw'})});const data=await res.json();if(!res.ok)return toast(data.error||'Draw failed');
+ const t=state.tickets.find(x=>x.number===data.draw.ticket);winner=t||{number:data.draw.ticket,holder:data.draw.holder};
+ document.querySelector('#drawNumber').textContent=winner.number;document.querySelector('#drawStatus').textContent='WINNING TICKET · '+winner.holder;document.querySelector('#confirmWinner').classList.remove('hidden');
+};
+// Public ticket check by unique token (does not reveal purchaser).
+async function checkPublicTicket(){const match=location.hash.match(/(?:^#|&)ticket=([a-f0-9]+)/i);if(!match)return;
+ try{const res=await fetch('/api/tickets?token='+encodeURIComponent(match[1]));const data=await res.json();if(!res.ok)throw Error(data.error);nav('verify');
+ document.querySelector('#verifyResult').innerHTML='<div class="check '+(data.valid?'':'bad')+'">'+(data.valid?'✓':'×')+'</div><h2>'+(data.valid?'VALID ENTRY':'CANCELLED')+'</h2><h2>'+esc(data.number)+'</h2><p>'+esc(data.holder)+'</p>';
+ }catch(e){toast(e.message)}
+}checkPublicTicket();
 </script></body></html>

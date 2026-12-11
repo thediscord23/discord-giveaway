@@ -1,11 +1,13 @@
 [build]
   publish = "."
   functions = "netlify/functions"
-
 [functions]
   node_bundler = "esbuild"
-
 [[redirects]]
   from = "/api/requests"
   to = "/.netlify/functions/requests"
+  status = 200
+[[redirects]]
+  from = "/api/tickets"
+  to = "/.netlify/functions/tickets"
   status = 200
