@@ -1,3 +1,4 @@
+import {isAdmin, sameOrigin} from './auth-util.mjs';
 import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
 
@@ -6,9 +7,10 @@ const out=(status,body)=>new Response(JSON.stringify(body),{status,headers});
 const clean=(v,n=80)=>String(v??"").trim().slice(0,n);
 const id=(prefix)=>`${prefix}-${crypto.randomInt(100000,1000000)}`;
 const token=()=>crypto.randomBytes(10).toString("hex");
-const auth=(req)=>process.env.ADMIN_KEY && req.headers.get("x-admin-key")===process.env.ADMIN_KEY;
+const auth=isAdmin;
 
 export default async (req)=>{
+  if(['POST','PATCH','PUT','DELETE'].includes(req.method)&&!sameOrigin(req))return new Response(JSON.stringify({error:'Origin rejected'}),{status:403,headers:{'content-type':'application/json'}});
   if(req.method==="OPTIONS") return new Response("",{status:204,headers});
   const store=getStore({name:"discord-giveaway",consistency:"strong"});
   try{

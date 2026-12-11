@@ -1,7 +1,8 @@
+import {isAdmin, sameOrigin} from './auth-util.mjs';
 import { getStore } from '@netlify/blobs';
 import crypto from 'node:crypto';
 const reply = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{'content-type':'application/json','cache-control':'no-store'}});
-const authorised = req => !!process.env.ADMIN_KEY && req.headers.get('x-admin-key') === process.env.ADMIN_KEY;
+const authorised=isAdmin;
 export default async function(req) {
   try {
     const db = getStore({name:'discord-giveaway', consistency:'strong'});

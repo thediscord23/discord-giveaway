@@ -11,3 +11,8 @@
   from = "/api/tickets"
   to = "/.netlify/functions/tickets"
   status = 200
+
+[[redirects]]
+  from = "/admin"
+  to = "/login.html"
+  status = 302
