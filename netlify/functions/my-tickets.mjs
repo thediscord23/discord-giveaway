@@ -7,10 +7,10 @@ export default async function(req){
  const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)return reply({error:'Forbidden'},403);
  try{
  const b=await req.json();const number=String(b.number||'').trim(),token=String(b.token||'').trim();
- if(!/^REQ-\d{6}$/.test(number)||!/^[a-f0-9]{20}$/.test(token))return reply({error:'Invalid access details'},400);
+ if(!/^REQ-\d{6}$/.test(number)||!/^(?:[a-f0-9]{20}|[a-f0-9]{64})$/.test(token))return reply({error:'Invalid access details'},400);
  const db=getStore({name:'discord-giveaway',consistency:'strong'});
  const row=await db.get('request:'+number,{type:'json'});
- if(!row||!equal(row.accessToken||'',token))return reply({error:'Request not found or access details incorrect'},404);
+ if(!row||!(row.accessTokenHash ? equal(row.accessTokenHash,crypto.createHash('sha256').update(token).digest('hex')) : equal(row.accessToken||'',token)))return reply({error:'Request not found or access details incorrect'},404);
  const tickets=await Promise.all((row.tickets||[]).map(n=>db.get('ticket:'+n,{type:'json'})));
  const safe=tickets.filter(Boolean).map(t=>({number:t.number,holder:t.holder,valid:!!t.valid,gift:!!t.gift,anonymous:!!t.anonymous,theme:t.theme,delivered:!!t.delivered,reference:t.reference,verifyToken:t.token}));
  return reply({number:row.number,status:row.status,requested:row.qty,created:row.created,tickets:safe});
