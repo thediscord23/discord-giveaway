@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en-GB">
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Customer Access Manager | The Discord Giveaway</title>
+<style>
+:root{color-scheme:dark;--bg:#071912;--panel:#123428;--gold:#e6c47a;--ink:#f8efd9;--muted:#d0c5a9}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,Arial,sans-serif;background:radial-gradient(ellipse at top,#23513a,var(--bg) 65%);color:var(--ink);min-height:100vh}header{text-align:center;padding:30px 18px 20px;border-bottom:1px solid #947744}small.kicker{letter-spacing:.16em;color:var(--gold);font-weight:700}h1,h2{font-family:Georgia,serif}h1{color:var(--gold);font-size:clamp(30px,7vw,43px);margin:12px 0}main{max-width:720px;margin:20px auto;padding:0 15px 40px}.card{background:var(--panel);border:1px solid #a88b53;border-radius:18px;padding:22px;margin:15px 0;box-shadow:0 10px 30px #0005}p{line-height:1.55}.muted{color:var(--muted);font-size:14px}label{display:block;margin:16px 0 8px;font-weight:700}select,input{width:100%;padding:13px;background:#071e17;color:#fff;border:1px solid #c5a767;border-radius:10px;font:inherit}button,.link{display:inline-block;background:linear-gradient(#f2d98e,#c29a4d);color:#1e271e;border:0;border-radius:999px;padding:13px 18px;font:700 15px system-ui;cursor:pointer;text-decoration:none;margin:8px 5px 0 0}button.secondary{background:#254b3b;color:#fff;border:1px solid #a88b53}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff}#app[hidden],#linkBox[hidden]{display:none}.warning{border-left:4px solid var(--gold);padding:12px 14px;background:#203f31;font-size:14px}.status{padding:12px 0;min-height:40px;overflow-wrap:anywhere}a{color:var(--gold)}footer{text-align:center;padding:24px;color:var(--muted);font-size:13px}@media(max-width:430px){button{width:100%;margin-right:0}}
+</style>
+</head>
+<body>
+<header><small class="kicker">THE DISCORD GIVEAWAY</small><h1>Customer Access Manager</h1><p>Private ticket links for approved requests</p></header>
+<main>
+<section class="card" id="gate"><h2>Checking admin access…</h2><p id="gateStatus" role="status">Please wait.</p><p><a href="/login.html">Admin sign in</a></p></section>
+<div id="app" hidden>
+<section class="card"><h2>1. Choose an approved request</h2><p class="muted">Only approved requests are listed. The ticket allocations will not be changed.</p><label for="request">Approved request</label><select id="request" aria-label="Approved request"><option value="">Loading requests…</option></select><button type="button" class="secondary" id="refresh">Refresh requests</button></section>
+<section class="card"><h2>2. Generate a private link</h2><p class="warning"><strong>Important:</strong> Creating a new link immediately invalidates the previous link for that request. Do not test this on real customers until an isolated test and backup are complete.</p><button type="button" id="generate" disabled>Generate replacement link</button><p class="status" id="status" role="status" aria-live="polite"></p><div id="linkBox" hidden><label for="link">Private customer link</label><input id="link" readonly autocomplete="off"><button type="button" id="copy">Copy link</button><p class="muted">Send this only to the verified customer through a private Discord message. The link is shown here once; save it before leaving.</p></div></section>
+<p><a href="/admin.html">← Return to Admin Dashboard</a></p>
+</div>
+</main><footer>Administrator access only • No DG tickets are created by this page</footer>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const state={busy:false};
+function message(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffc3bd':'#f8efd9'}
+async function json(response){let data;try{data=await response.json()}catch{throw Error('Unexpected server response')}if(!response.ok)throw Error(data.error||('Server error '+response.status));return data}
+async function authenticate(){try{const d=await json(await fetch('/.netlify/functions/auth',{credentials:'same-origin',cache:'no-store'}));if(!d.authenticated){location.replace('/login.html');return}$('gate').hidden=true;$('app').hidden=false;await refresh()}catch{$('gateStatus').textContent='Could not verify your admin session. Please sign in again.'}}
+async function refresh(){if(state.busy)return;state.busy=true;$('generate').disabled=true;message('Loading approved requests…');try{const d=await json(await fetch('/api/requests',{credentials:'same-origin',cache:'no-store'}));const rows=(d.requests||[]).filter(r=>r.status==='approved');const select=$('request');select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent='Select an approved request';select.append(first);for(const row of rows){const option=document.createElement('option');option.value=row.number;option.textContent=`${row.number} • ${row.requester} • ${(row.tickets||[]).length} tickets`;select.append(option)}message(`${rows.length} approved requests available.`)}catch(e){message(e.message,true)}finally{state.busy=false;update()}}
+function update(){$('generate').disabled=state.busy||!$('request').value}
+async function generate(){const requestNumber=$('request').value;if(!requestNumber||state.busy)return;const confirmed=window.confirm(`Replace the private access link for ${requestNumber}? The old link will stop working. Existing DG tickets stay unchanged.`);if(!confirmed)return;state.busy=true;update();$('linkBox').hidden=true;message('Generating private link…');try{const d=await json(await fetch('/.netlify/functions/customer-access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({requestNumber,confirm:true}),cache:'no-store'}));$('link').value=d.customerLink;$('linkBox').hidden=false;message(`Link created. ${d.ticketCount} existing DG tickets preserved. Send privately.`)}catch(e){message(e.message,true)}finally{state.busy=false;update()}}
+async function copy(){try{await navigator.clipboard.writeText($('link').value);message('Copied! Send it in a private Discord DM.')}catch{$('link').focus();$('link').select();message('Clipboard unavailable. Select and copy the link manually.',true)}}
+$('refresh').addEventListener('click',refresh);$('request').addEventListener('change',update);$('generate').addEventListener('click',generate);$('copy').addEventListener('click',copy);authenticate();
+})();
+</script>
+</body></html>
